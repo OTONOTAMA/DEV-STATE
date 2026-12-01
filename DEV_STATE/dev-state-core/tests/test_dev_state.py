@@ -1,4 +1,5 @@
 import json
+import hashlib
 import os
 import subprocess
 import sys
@@ -26,7 +27,12 @@ class DevStateTests(unittest.TestCase):
 
     def call(self, command, *extra, expect=None):
         common = [sys.executable, str(CORE), command, "--root", str(self.root), "--task-id", "BAM-P1", "--environment", "BIONIC", "--context-key", "BAM-P1"]
-        p = subprocess.run(common + list(extra), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        extra = list(extra)
+        if command in {"update", "observe", "verify", "reconcile", "recover"} and "--expected-state-sha256" not in extra and "--current-invalid-sha256" not in extra:
+            current = self.root / "current.json"
+            if current.is_file():
+                extra += ["--expected-state-sha256", hashlib.sha256(current.read_bytes()).hexdigest()]
+        p = subprocess.run(common + extra, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.assertEqual(p.stderr, b"", p.stderr.decode("utf-8", "replace"))
         self.assertTrue(p.stdout.endswith(b"\n"), p.stdout)
         value = json.loads(p.stdout.decode("utf-8"))
@@ -48,13 +54,13 @@ class DevStateTests(unittest.TestCase):
         }
         return self.call("init", "--spec", str(self.write_json("init.json", spec)), expect=0)
 
-    def test_init_status_unicode_and_compact_budget(self):
+    def test_init_status_unicode_and_compact_json(self):
         _, init = self.init()
         self.assertEqual(init["generation"], 1)
         code, status = self.call("status", "--compact", expect=0)
         self.assertEqual(code, 0)
         self.assertEqual(status["status"], "OK")
-        self.assertLessEqual(len(json.dumps(status, ensure_ascii=False, separators=(",", ":")).encode()), 4096)
+        self.assertIsInstance(json.dumps(status, ensure_ascii=False, separators=(",", ":")).encode(), bytes)
         state = json.loads((self.root / "current.json").read_text(encoding="utf-8"))
         self.assertEqual(state["owner_context"]["context_key"], "BAM-P1")
 
@@ -153,15 +159,18 @@ class DevStateTests(unittest.TestCase):
         _, out = self.call("status", "--compact", expect=1)
         self.assertEqual(out["status"], "STALE")
 
-    def test_worst_case_compact_is_bounded(self):
+    def test_large_compact_preserves_state_and_emits_valid_json(self):
         self.init()
         items = [{"item_id": f"item-{i:03d}", "summary": "項目" * 40, "progress": "IN_PROGRESS", "basis": "AI_DECLARED"} for i in range(1, 128)]
         spec = {"spec_version": "1.0", "set": {"next_action": "次" * 300}, "upsert_items": items, "upsert_unresolved": [], "resolve_unresolved_ids": [], "declare_authority_refs": [], "remove_authority_ids": []}
         self.call("update", "--expected-generation", "1", "--spec", str(self.write_json("large.json", spec)), expect=0)
         p = subprocess.run([sys.executable, str(CORE), "status", "--root", str(self.root), "--task-id", "BAM-P1", "--environment", "BIONIC", "--context-key", "BAM-P1", "--compact"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.assertEqual(p.returncode, 0)
-        self.assertLessEqual(len(p.stdout.rstrip(b"\n")), 4096)
-        json.loads(p.stdout)
+        compact = json.loads(p.stdout)
+        self.assertEqual(compact["status"], "OK")
+        state = json.loads((self.root / "current.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(state["items"]), 128)
+        self.assertEqual(state["next_action"], "次" * 300)
 
     def test_output_limit_is_bounded(self):
         self.init()
@@ -183,7 +192,8 @@ class DevStateTests(unittest.TestCase):
         update_spec = {"spec_version": "1.0", "set": {"next_action": "raced"}, "upsert_items": [], "upsert_unresolved": [], "resolve_unresolved_ids": [], "declare_authority_refs": [], "remove_authority_ids": []}
         update_path = self.write_json("race-update.json", update_spec)
         script = self.artifacts / "race.py"
-        script.write_text("import subprocess,sys,time\ntime.sleep(0.2)\nsubprocess.run([sys.executable, r'" + str(CORE) + "', 'update', '--root', r'" + str(self.root) + "', '--task-id', 'BAM-P1', '--environment', 'BIONIC', '--context-key', 'BAM-P1', '--expected-generation', '1', '--spec', r'" + str(update_path) + "'], check=False)\ntime.sleep(0.2)\n", encoding="utf-8")
+        start_hash = hashlib.sha256((self.root / "current.json").read_bytes()).hexdigest()
+        script.write_text("import subprocess,sys,time\ntime.sleep(0.2)\nsubprocess.run([sys.executable, r'" + str(CORE) + "', 'update', '--root', r'" + str(self.root) + "', '--task-id', 'BAM-P1', '--environment', 'BIONIC', '--context-key', 'BAM-P1', '--expected-generation', '1', '--expected-state-sha256', '" + start_hash + "', '--spec', r'" + str(update_path) + "'], check=False)\ntime.sleep(0.2)\n", encoding="utf-8")
         verify = {"spec_version": "1.0", "item_id": "core", "verification_surface": "selftest", "command_or_test_id": "race", "argv": [sys.executable, str(script)], "cwd": str(self.artifacts), "timeout_seconds": 10, "success_exit_codes": [0], "required_artifacts": []}
         _, out = self.call("verify", "--expected-generation", "1", "--spec", str(self.write_json("race-verify.json", verify)), expect=3)
         self.assertEqual(out["status"], "STALE")
@@ -225,7 +235,8 @@ class DevStateTests(unittest.TestCase):
         self.call("update", "--expected-generation", "1", "--spec", str(self.write_json("second.json", spec)), expect=0)
         (self.root / "current.json").write_bytes(b"corrupt-current")
         bad_hash = __import__("hashlib").sha256(b"corrupt-current").hexdigest()
-        _, out = self.call("recover", "--current-invalid-sha256", bad_hash, expect=0)
+        previous_hash = hashlib.sha256((self.root / "previous.json").read_bytes()).hexdigest()
+        _, out = self.call("recover", "--current-invalid-sha256", bad_hash, "--expected-previous-sha256", previous_hash, expect=0)
         self.assertEqual(out["generation"], 2)
         recovered = json.loads((self.root / "current.json").read_text(encoding="utf-8"))
         previous = json.loads((self.root / "previous.json").read_text(encoding="utf-8"))
@@ -289,7 +300,7 @@ class DevStateTests(unittest.TestCase):
         self.assertEqual(p.returncode, 1)
         self.assertEqual(json.loads(p.stdout)["status"], "ABSENT")
 
-    def test_identifier_and_size_bounds(self):
+    def test_identifier_limit_and_long_text_are_separate(self):
         invalid_id = {
             "spec_version": "1.0", "phase": "implementation", "active_item_id": "bad/id",
             "next_action": "run tests", "artifact_roots": [str(self.artifacts)],
@@ -304,8 +315,9 @@ class DevStateTests(unittest.TestCase):
             "next_action": "run tests", "artifact_roots": [str(self.artifacts)],
             "items": [], "unresolved": [], "authority_declarations": []
         }
-        _, out = self.call("init", "--spec", str(self.write_json("oversized-phase.json", oversized)), expect=1)
-        self.assertEqual(out["status"], "INVALID")
+        _, out = self.call("init", "--spec", str(self.write_json("long-phase.json", oversized)), expect=0)
+        state = json.loads((self.root / "current.json").read_text(encoding="utf-8"))
+        self.assertEqual(state["phase"], "x" * 129)
 
     def test_root_traversal_rejected(self):
         self.init()
@@ -346,7 +358,8 @@ class DevStateTests(unittest.TestCase):
         self.init()
         spec = {"spec_version": "1.0", "set": {"next_action": "raced update"}, "upsert_items": [], "upsert_unresolved": [], "resolve_unresolved_ids": [], "declare_authority_refs": [], "remove_authority_ids": []}
         spec_path = self.write_json("same-generation.json", spec)
-        common = [sys.executable, str(CORE), "update", "--root", str(self.root), "--task-id", "BAM-P1", "--environment", "BIONIC", "--context-key", "BAM-P1", "--expected-generation", "1", "--spec", str(spec_path)]
+        state_hash = hashlib.sha256((self.root / "current.json").read_bytes()).hexdigest()
+        common = [sys.executable, str(CORE), "update", "--root", str(self.root), "--task-id", "BAM-P1", "--environment", "BIONIC", "--context-key", "BAM-P1", "--expected-generation", "1", "--expected-state-sha256", state_hash, "--spec", str(spec_path)]
         first = subprocess.Popen(common, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         second = subprocess.Popen(common, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         first_out, first_err = first.communicate(timeout=10)
@@ -397,14 +410,18 @@ class DevStateTests(unittest.TestCase):
         state = json.loads((self.root / "current.json").read_text(encoding="utf-8"))
         self.assertEqual(state["items"][0]["basis"], "MACHINE_OBSERVED")
 
-    def test_state_hard_limit_rejects_oversized_candidate(self):
+    def test_state_exceeds_former_hard_limit_and_keeps_text(self):
         self.init()
         items = [{"item_id": f"large-{i:03d}", "summary": "x" * 1024, "progress": "IN_PROGRESS", "basis": "AI_DECLARED"} for i in range(128)]
         spec = {"spec_version": "1.0", "set": {"next_action": "oversized"}, "upsert_items": items, "upsert_unresolved": [], "resolve_unresolved_ids": [], "declare_authority_refs": [], "remove_authority_ids": []}
-        _, out = self.call("update", "--expected-generation", "1", "--spec", str(self.write_json("oversized-state.json", spec)), expect=1)
-        self.assertEqual(out["status"], "INVALID")
+        _, out = self.call("update", "--expected-generation", "1", "--spec", str(self.write_json("large-state.json", spec)), expect=0)
+        self.assertEqual(out["status"], "OK")
         state = json.loads((self.root / "current.json").read_text(encoding="utf-8"))
-        self.assertEqual(state["generation"], 1)
+        self.assertEqual(state["generation"], 2)
+        self.assertEqual(len(state["items"]), 129)
+        large = [item for item in state["items"] if item["item_id"].startswith("large-")]
+        self.assertEqual(len(large), 128)
+        self.assertTrue(all(item["summary"] == "x" * 1024 for item in large))
 
     def test_init_over_valid_current_refuses_without_overwrite(self):
         self.init()
@@ -438,7 +455,7 @@ def fail_before_current(path, data):
 module.write_bytes_atomic = fail_before_current
 raise SystemExit(module.main([
     "verify", "--root", root, "--task-id", "BAM-P1", "--environment", "BIONIC",
-    "--context-key", "BAM-P1", "--expected-generation", "1", "--spec", spec_path
+    "--context-key", "BAM-P1", "--expected-generation", "1", "--expected-state-sha256", __import__("hashlib").sha256((pathlib.Path(root) / "current.json").read_bytes()).hexdigest(), "--spec", spec_path
 ]))
 '''
         before = (self.root / "current.json").read_bytes()

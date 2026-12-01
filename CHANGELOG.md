@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.2.0
+
+- Ship common core v0.2 and the matching optional Codex adapter.
+- Add read-only resume and pinned detail retrieval.
+- Require generation and state SHA-256 for ordinary writes.
+- Remove fixed CLI output and state caps. The Hook retains its own preview budget.
+- Add a rollback compatibility check and core regression coverage.
+
 ## 1.1.1
 
 - Clarify PROJECT-local code/Hook and CHAT / SESSION-owned progress in bilingual README and agent integration/setup guidance.

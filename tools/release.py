@@ -13,7 +13,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 PREFIX = f"DEV_STATE-v{VERSION}"
 FILES = (
     ".gitignore", ".gitattributes", "README.md", "LICENSE", "CHANGELOG.md", "INTEGRATION.md",
@@ -26,7 +26,9 @@ FILES = (
     "DEV_STATE/codex-adapter-g7/dev_state_codex_hook.py",
     "DEV_STATE/codex-adapter-g7/hooks.template.json",
     "DEV_STATE/codex-adapter-g7/SETUP.md",
-    "DEV_STATE/codex-adapter-g7/test_post_compaction_refresh.py",
+    "DEV_STATE/codex-adapter-g7/dev_state_projection.py",
+    "DEV_STATE/codex-adapter-g7/check_legacy_compatibility.py",
+    "DEV_STATE/dev-state-core/tests/test_v02_acceptance.py",
     "templates/init.json", "templates/update.json", "templates/observe.json", "templates/verify.json",
 )
 
@@ -90,15 +92,18 @@ def fixture_checks():
         before = {str(p.relative_to(state)):p.read_bytes() for p in state.rglob("*") if p.is_file()}
         for event in ("startup","resume","compact"):
             p = subprocess.run([sys.executable,"-B","-X","utf8",str(adapter)],env=env,
-                input=json.dumps({"source":event,"session_id":"release-probe","cwd":str(work)}).encode(),
+                input=json.dumps({"hook_event_name":"SessionStart","source":event,"session_id":"release-probe","cwd":str(work)}).encode(),
                 capture_output=True,timeout=10)
             assert p.returncode == 0 and not p.stderr, p.stderr
             context = json.loads(p.stdout)["hookSpecificOutput"]["additionalContext"]
             assert len(context.encode("utf-8")) <= 4096
-            projection = json.loads(context.split("\n",1)[0])
-            assert projection["status"] == "OK" and projection["reconciliation"] == "HASH_MATCH"
-            assert projection["task_id"] == "release-probe"
+            projection = json.loads(context)
+            assert projection["hook_source"] == event
+            assert projection["reconciliation"] == "UNVERIFIED"
             assert ("DEV_STATE_REFRESH:" in context) == (event == "compact")
+            if event != "compact":
+                assert projection["status"] == "OK" and projection["session_id"] == "release-probe"
+                assert projection["generation"] == 1
         after = {str(p.relative_to(state)):p.read_bytes() for p in state.rglob("*") if p.is_file()}
         assert before == after, "Adapter changed fixture state"
         if os.name == "nt":
@@ -127,7 +132,7 @@ def main():
     parser.add_argument("--verify",action="store_true",help="Verify extracted manifest and run isolated tests")
     args = parser.parse_args()
     data = sources()
-    manifest = {"package":"DEV_STATE","version":VERSION,"core_version":"1.0",
+    manifest = {"package":"DEV_STATE","version":VERSION,"core_version":"0.2",
         "scope":"code-guidance-templates-only-no-chat-state",
         "files":[{"path":n,"bytes":len(raw),"sha256":sha(raw)} for n,raw in sorted(data.items())]}
     manifest_raw = (json.dumps(manifest,ensure_ascii=False,indent=2)+"\n").encode()
@@ -135,8 +140,7 @@ def main():
         assert (ROOT / "manifest.json").read_bytes() == manifest_raw, "Manifest/source mismatch"
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
-    validation = {"core":test_suite("DEV_STATE/dev-state-core/tests","test_dev_state.py"),
-        "adapter":test_suite("DEV_STATE/codex-adapter-g7","test_post_compaction_refresh.py"),
+    validation = {"core":test_suite("DEV_STATE/dev-state-core/tests","test_*.py"),
         "fixtures":fixture_checks(),"target_live_delivery":"UNVERIFIED"}
     assert sources() == data, "Source changed during validation"
     if args.verify:

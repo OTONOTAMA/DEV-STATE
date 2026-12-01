@@ -65,26 +65,28 @@ Operations and extra arguments:
 | Operation | Extra arguments | Effect |
 |---|---|---|
 | init | --spec <absolute-init.json> | New owned state; never import another chat's state as current |
-| status | --compact (or --full) | Read-only; compact JSON <=4096 bytes |
-| update | --expected-generation N --spec <absolute-update.json> | Semantic progress is AI_DECLARED; CAS rejects stale writers |
-| observe | --expected-generation N --spec <absolute-observe.json> | Fingerprint existing artifacts / authorities; OBSERVED receipt |
-| verify | --expected-generation N --spec <absolute-verify.json> | Execute an explicitly authorized command and capture test evidence |
+| status | --compact (or --full) | Read-only evidence reconciliation |
+| resume | None | Read-only preview; external evidence is UNVERIFIED |
+| detail | See core CLI help | Retrieve a section pinned to generation and state SHA-256 |
+| update | --expected-generation N --expected-state-sha256 HASH --spec <absolute-update.json> | Semantic progress is AI_DECLARED; CAS rejects stale writers |
+| observe | --expected-generation N --expected-state-sha256 HASH --spec <absolute-observe.json> | Fingerprint existing artifacts / authorities; OBSERVED receipt |
+| verify | --expected-generation N --expected-state-sha256 HASH --spec <absolute-verify.json> | Execute an explicitly authorized command and capture test evidence |
 | validate | --full optional | Read-only structural/integrity validation |
 | reconcile / recover | See core CLI help | Explicit repair only; never automatic during resume |
 
-Use actual `status` generation before mutation and the returned generation for the next dependent operation. Stop on failed operations; do not increment generation by assumption. Never edit `current.json`, `previous.json`, STATUS.md, lock or receipt files directly. STATUS.md is a derived display.
+Before each write, obtain the generation and state SHA-256 from a fresh status or resume. Stop on failed operations; do not increment generation by assumption. Never edit `current.json`, `previous.json`, STATUS.md, lock or receipt files directly. STATUS.md is a derived display.
 
 Before init, fill artifact_roots with actual directories that may contain evidence; fill authority_declarations with only relevant requirement/design sources. Observe establishes file hashes. A changed file can make evidence STALE; re-observe only after considering whether the change is expected. Verify reruns tests only when needed. Evidence of hashes is not proof of the semantic accuracy of an AI's written report.
 
-Read current machine status before resume. HASH_MATCH supports bounded restoration; STALE or MISMATCH requires targeted reconciliation. AI_DECLARED progress without test evidence is not a machine-tested PASS. Follow the returned diagnostics rather than silently switching roots. State file limit is 65,536 bytes; bound receipts/output as enforced by the core.
+Read current machine status before resume. HASH_MATCH supports bounded restoration; STALE or MISMATCH requires targeted reconciliation. AI_DECLARED progress without test evidence is not a machine-tested PASS. Follow the returned diagnostics rather than silently switching roots. The old fixed 64 KiB state and 4 KiB CLI output ceilings no longer apply. Use previews and detail retrieval for large states.
 
 ## 4. Codex setup
 
 This is the optional Codex integration component, separate from the shared core.
 It is the standard setup choice for Codex on another PC; manual core operation
 remains possible without it. Do not install this component for Bionic.
-See `DEV_STATE/codex-adapter-g7/SETUP.md` and run its isolated tests.
-v1.1 adds `hook_source` and a compact-only refresh reminder for exit0/OK/HASH_MATCH.
+See `DEV_STATE/codex-adapter-g7/SETUP.md` and run the isolated release checks.
+Startup/resume provides an UNVERIFIED preview. Compaction provides a same-chat status reminder.
 The AI, not the Hook, decides whether clear material changes need saving.
 Unchanged, unknown, unrelated, or read-only work must not produce writes.
 The reminder does not authorize development resumption, tests, or other commands.
@@ -108,7 +110,7 @@ Ask the user to review/trust the new exact Hook definition through the host's Ho
 
 Concrete, source-only examples: [examples/bionic/README.md](examples/bionic/README.md).
 They supplement this contract; they are not a universal installer and are not
-contained in the existing v1.1.1 Release ZIP.
+contained in the current Release ZIP.
 
 Deploy only shared code at `<task-root>/tools/dev-state-core/` (core, schemas, launcher; tests may be retained for maintenance). Never put a chat's operation specs or state into the shared workspace.
 

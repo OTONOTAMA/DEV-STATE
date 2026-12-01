@@ -3,9 +3,9 @@
 ## 役割
 
 startup/resume/compactで、このセッションの保存状態を復旧する。
-compact + 共通コアexit0/status OK/reconciliation HASH_MATCHの場合だけ、AIへ更新確認を促す。
+compactでは同じチャットの status --compact を案内する。起動・再開のプレビューは外部証拠未照合。
 Hookは読取専用。全作業の自動保存、情報喪失の復元、最新進捗の保証ではない。
-sourceをhook_sourceへ保持し、指示込みadditionalContextを4096 UTF-8 bytes以内にする。
+sourceをhook_sourceへ保持し、指示込みadditionalContextを通常の投影予算は3,500 UTF-8 bytesにする。
 
 ## 導入
 
@@ -26,7 +26,7 @@ migration, mixing or trust changes. For clear standard setup, proceed autonomous
 2. このPCのホストPythonを確認する。Windows/Python 3.14が元環境の検証対象。
 3. 共通コアと本部品を `<working-root>/DEV_STATE/` に同梱構造どおり配置する。
    Git環境では最寄りrepository root、非Gitでは共通コアmarkerがあるrootを使う。
-4. 確認済みPythonで `python -B -X utf8 test_post_compaction_refresh.py` を本フォルダから実行する。
+4. 確認済みPythonで `python -B -X utf8 tools/release.py --verify` を展開先のルートから実行する。
    専用fixtureだけを作成し、終了後削除する。既存状態・Hookを変更しない。
 5. hooks.template.jsonのPython/adapterプレースホルダーを導入先の絶対パスで置換する。
 6. 対象プロジェクトのHook設定へSessionStart handlerをマージする。
@@ -38,7 +38,7 @@ migration, mixing or trust changes. For clear standard setup, proceed autonomous
 
 ## 確認
 
-起動/再開: 正しいroot、identity、generation、整合性が注入され、更新指示がないこと。
+起動/再開: 正しいroot、identity、generation、未照合の概要が注入され、更新指示がないこと。
 実compact: hook_source=compactとDEV_STATE_REFRESH指示が1回届くこと。
 AI運用: 同じタスクの未記録差分だけ正規コアで保存し、変更なし・不明・対象外なら保存しないこと。
 AI更新の試験は許可された専用状態を使い、既存開発状態を試験のために改変しない。
@@ -47,7 +47,7 @@ AI更新の試験は許可された専用状態を使い、既存開発状態を
 
 ## 更新・復元
 
-既存コアはv1.1で変更されていない。既存アダプター更新時は旧ファイルを保全し、本部品を差し替える。
+旧版を保全し、共通コアv0.2と対応アダプターを一緒に更新する。
 設定や信頼レビューが必要な場合は正規手順で行う。ZIP展開だけでは登録しない。
-復元は保全した旧アダプターへ戻す。state/current/receiptは書き換えない。
+旧コアに戻す前に全書き込み元を止め、同梱の check_legacy_compatibility.py --help で手順を確認し、対象状態の互換性を検査する。
 個別PCのPythonパスや信頼情報は本配布物には含めない。
