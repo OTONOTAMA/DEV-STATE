@@ -1,41 +1,12 @@
-# Reference preparation validation
+# Bionic reference validation
 
-Prepared against public DEV-STATE commit
-`a73803ca7df4906b54c9ec509ff0c5695d083466`.
+The package includes the common core suites and `test_reference.py`.
 
-This change adds reference fragments and isolated tests only. Common core,
-schemas, portable launcher, Codex adapter, operation templates and Release
-artifacts are unchanged. No live Bionic Skill, policy, checkpoint or state was
-modified. No GitHub publication was performed in this preparation step.
+```text
+python -B -X utf8 -m unittest discover -s DEV_STATE/dev-state-core/tests -v
+python -B -X utf8 examples/bionic/test_reference.py
+```
 
-## Executed checks
+The release tool runs these isolated tests, checking absent state, ownership mismatch, v0.3 resume and current evidence checks, explicit CAS writes, and Windows launcher behavior. These tests use temporary fixtures and do not edit a user's Bionic Skill or checkpoint.
 
-- Windows / host Python 3.14: reference tests 5 passed, 0 failed, 0 skipped.
-  Covered absent state/no initialization, bound compact read/no state writes,
-  owner mismatch, portable launcher success and invalid interpreter override.
-- Existing common-core suite: 38 tests run, 37 passed, 1 skipped, 0 failures or
-  errors. The symlink/junction escape test was skipped because the restricted
-  test environment could not create either link type. Do not label it PASS.
-- Reference test fixtures used a writable temporary location and were removed
-  by their test cleanup. An initial restricted system-temp attempt was unsuitable;
-  its errors were not treated as a runtime result. A test-harness JSON projection
-  lookup was corrected to `data.reconciliation` before the final passing run.
-- Git whitespace check passed. Selected reference files were checked for personal
-  home paths, author-specific identifiers and common credential patterns; none
-  were found. This is a bounded disclosure check, not a security certification.
-
-## Not established by these checks
-
-Target Bionic Skill installation/selection, actual compaction/handoff invocation,
-the project's checkpoint guard containment cases, optional refresh write/no-op
-behavior, migration across project moves, power-loss behavior and other PCs.
-Validate them on the intended target; do not convert reference/unit-test PASS
-into an installation or automatic-recovery guarantee.
-
-## Release boundary
-
-These examples are source-only additions. Do not overwrite/rebuild the existing
-v1.1.1 Release or its checksums to add them. The repository release builder's
-allowlist does not include examples/bionic. If a later version includes them in
-an installation ZIP, separately update version/allowlist/manifest, test and
-publish new assets. Existing Releases remain unchanged.
+The common core v0.3 is used in an operational Bionic installation. A new installation must confirm the actual task/scratchpad guard, configured Python, normal update and handoff/compaction delivery, keeping shared memory and other chats intact. See the [checkpoint contract](checkpoint-pointer.md) and [integration guide](../../INTEGRATION.md) for those checks. Confirm migration and recovery on the target. Report untested or skipped conditions explicitly.

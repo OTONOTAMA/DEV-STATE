@@ -242,12 +242,23 @@ class DevStateTests(unittest.TestCase):
         previous = json.loads((self.root / "previous.json").read_text(encoding="utf-8"))
         self.assertEqual(recovered["generation"], 2)
         self.assertEqual(previous["generation"], 1)
+        recovery_dirs=list((self.root/"recovery").iterdir())
+        self.assertEqual(len(recovery_dirs),1)
+        manifest=json.loads((recovery_dirs[0]/"manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["kind"],"PRE_RECOVERY_COPY")
+        self.assertEqual(hashlib.sha256((recovery_dirs[0]/"original-current.bin").read_bytes()).hexdigest(),manifest["original_sha256"])
+        _,full=self.call("validate","--full",expect=0)
+        self.assertTrue(full["data"]["recovery_pair_ok"])
 
     def test_compact_is_deterministic_and_unrelated_file_is_ignored(self):
         self.init()
         first = subprocess.run([sys.executable, str(CORE), "status", "--root", str(self.root), "--task-id", "BAM-P1", "--environment", "BIONIC", "--context-key", "BAM-P1", "--compact"], stdout=subprocess.PIPE, check=True).stdout
         second = subprocess.run([sys.executable, str(CORE), "status", "--root", str(self.root), "--task-id", "BAM-P1", "--environment", "BIONIC", "--context-key", "BAM-P1", "--compact"], stdout=subprocess.PIPE, check=True).stdout
-        self.assertEqual(first, second)
+        first_data, second_data = json.loads(first), json.loads(second)
+        # v0.3 includes the actual observation interval. All other fields remain deterministic.
+        for result in (first_data,second_data):
+            self.assertLessEqual(result['data'].pop('observed_from'),result['data'].pop('observed_until'))
+        self.assertEqual(first_data, second_data)
         (self.artifacts / "unrelated.txt").write_text("not linked", encoding="utf-8")
         _, out = self.call("status", "--compact", expect=0)
         self.assertEqual(out["status"], "OK")
@@ -376,7 +387,7 @@ class DevStateTests(unittest.TestCase):
         self.call("update", "--expected-generation", "1", "--spec", str(self.write_json("replacement.json", spec)), expect=0)
         current = json.loads((self.root / "current.json").read_text(encoding="utf-8"))
         previous = json.loads((self.root / "previous.json").read_text(encoding="utf-8"))
-        self.assertEqual(current["schema_version"], "1.0")
+        self.assertEqual(current["schema_version"], "2.0")
         self.assertEqual(current["generation"], 2)
         self.assertEqual(previous["generation"], 1)
         self.assertIn("Generation: 2", (self.root / "STATUS.md").read_text(encoding="utf-8"))

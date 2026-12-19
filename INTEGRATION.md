@@ -43,7 +43,7 @@ Keep installation local and small. No daemon, transcript parser, model routing, 
 - GLOBALは同梱構成ではない。対応可否・影響・所有・重複・変更・検証/復元を検討し、意図と承認を確認する。
 
 1. Verify every file against `manifest.json` (SHA256 and byte count). `manifest.json` lists all other package files, not itself. The ZIP's externally supplied SHA256 protects the whole archive.
-2. Find the actual host Python executable. Windows/Python 3.14 was tested; another platform/interpreter needs local tests. No pip dependencies are required.
+2. Find the actual host Python executable. Python 3.11 or newer is required. Windows/Python 3.14 was tested; another platform/interpreter needs local tests. The runtime has no pip dependencies. The optional jsonschema development test is reported separately if skipped.
 3. Run tests from the extracted package root, with a verified interpreter: `python -B -X utf8 -m unittest discover -s DEV_STATE/dev-state-core/tests -v`.
 4. Confirm stdout JSON is UTF-8. On Windows the portable launcher sets UTF-8 and calls the adjacent core. Set `DEV_STATE_PYTHON` to the verified executable; an invalid explicit override fails closed.
 5. Edit JSON templates for the actual machine. Every path passed to the core, including `--spec`, MUST be absolute. Do not run unresolved placeholders.
@@ -52,47 +52,39 @@ Template edits are setup work, not changes to runtime source. Preserve JSON esca
 
 ## 3. Manual core route (works without Hooks/Skills)
 
-Choose exact `ROOT`, `TASK_ID`, `ENVIRONMENT` and `CONTEXT_KEY`. `ENVIRONMENT` is CODEX, BIONIC or OTHER. Never guess another chat's state. All operations require:
+Choose the current chat's verified absolute root, task ID, environment and context key. The CLI uses the following identity on every operation.
 
 ```text
-<python> -X utf8 <absolute-core> <operation>
+<python> -B -X utf8 <absolute-core> <operation>
   --root <absolute-root> --task-id <task-id>
   --environment <CODEX|BIONIC|OTHER> --context-key <owner-context>
 ```
 
-Operations and extra arguments:
+At installation, execute `<python> -B -X utf8 <absolute-core> --version`. Verify `contract=DEV_STATE`, `contract_version=0.3`, `write_schema_version=2.0`, `detail_version=2`, the features `scoped_status`, `history`, `migrate`, `committed_cas`, `recovery_pair_validation`, and the core SHA-256. Retain the verified interpreter and core configuration; do not search for Python on every invocation. The supplied PowerShell launcher is an optional Windows compatibility route. Direct Python with an argument array is preferred.
 
 | Operation | Extra arguments | Effect |
 |---|---|---|
-| init | --spec <absolute-init.json> | New owned state; never import another chat's state as current |
-| status | --compact (or --full) | Read-only evidence reconciliation |
-| resume | None | Read-only preview; external evidence is UNVERIFIED |
-| detail | See core CLI help | Retrieve a section pinned to generation and state SHA-256 |
-| update | --expected-generation N --expected-state-sha256 HASH --spec <absolute-update.json> | Semantic progress is AI_DECLARED; CAS rejects stale writers |
-| observe | --expected-generation N --expected-state-sha256 HASH --spec <absolute-observe.json> | Fingerprint existing artifacts / authorities; OBSERVED receipt |
-| verify | --expected-generation N --expected-state-sha256 HASH --spec <absolute-verify.json> | Execute an explicitly authorized command and capture test evidence |
-| validate | --full optional | Read-only structural/integrity validation |
-| reconcile / recover | See core CLI help | Explicit repair only; never automatic during resume |
+| init | --spec <absolute-init.json> | Create a new owned state (minimum spec `{"spec_version":"1.0"}`) |
+| resume | None | Read-only structural preview; external evidence UNVERIFIED |
+| detail | --generation N --state-sha256 HASH --section item --item-id ID | Pinned detail from the same state |
+| status | --compact --scope current, or --full --scope all | Reconcile current or all evidence |
+| update | --expected-generation N --expected-state-sha256 HASH --spec <absolute-update.json> | Record changed progress using CAS |
+| observe / verify | Same write preconditions; operation-specific spec | Capture fingerprints or authorized command evidence |
+| retire / reactivate | Same write preconditions; respective operation spec | Manage current and historical references |
+| migrate | --expected-generation N --expected-state-sha256 HASH | Explicit same-owner v1.0 to v2.0 migration |
+| validate | --full for comprehensive checks | Check state, recovery pair, and evidence |
+| recovery-status | None | Inspect recovery and pending-commit conditions |
+| reconcile / recover | See CLI help | Explicit reconciliation or recovery |
 
-Before each write, obtain the generation and state SHA-256 from a fresh status or resume. Stop on failed operations; do not increment generation by assumption. Never edit `current.json`, `previous.json`, STATUS.md, lock or receipt files directly. STATUS.md is a derived display.
+Use a recent resume or confirmed write response for CAS; request status when evidence must be checked. Do not infer the next generation. On conflicts, read the latest state. On `COMMIT_STATE_UNCERTAIN` or `POST_COMMIT_STATUS_FAILED`, inspect recovery and reread the state before any retry. A verify attempt's execution, committed result and current applicability are separate facts. Do not rerun an uncertain operation blindly. Never edit canonical JSON, receipts or derived STATUS.md directly.
 
-Before init, fill artifact_roots with actual directories that may contain evidence; fill authority_declarations with only relevant requirement/design sources. Observe establishes file hashes. A changed file can make evidence STALE; re-observe only after considering whether the change is expected. Verify reruns tests only when needed. Evidence of hashes is not proof of the semantic accuracy of an AI's written report.
+Use actual paths, UTF-8 JSON, and schemas/templates. When task context is sufficient, derive the initial specification from it; ask only when a significant choice is unclear. Resume never initializes absent state. Observe or verify records the evidence for a particular item; keep the agent's semantic completion judgment separate.
 
-Read current machine status before resume. HASH_MATCH supports bounded restoration; STALE or MISMATCH requires targeted reconciliation. AI_DECLARED progress without test evidence is not a machine-tested PASS. Follow the returned diagnostics rather than silently switching roots. The old fixed 64 KiB state and 4 KiB CLI output ceilings no longer apply. Use previews and detail retrieval for large states.
+For large findings, run the required full status once, capture its raw UTF-8 stdout to a local report using an argument-array subprocess, and retain report SHA-256, generation, state SHA-256, scope, findings SHA-256, and observation times. Read sections from the saved report as needed. Reconcile again only when current evidence is required. There is no fixed state storage cap.
 
 ## 4. Codex setup
 
-This is the optional Codex integration component, separate from the shared core.
-It is the standard setup choice for Codex on another PC; manual core operation
-remains possible without it. Do not install this component for Bionic.
-See `DEV_STATE/codex-adapter-g7/SETUP.md` and run the isolated release checks.
-Startup/resume provides an UNVERIFIED preview. Compaction provides a same-chat status reminder.
-The AI, not the Hook, decides whether clear material changes need saving.
-Unchanged, unknown, unrelated, or read-only work must not produce writes.
-The reminder does not authorize development resumption, tests, or other commands.
-Actual live compact delivery and AI refresh/no-op behavior remain UNVERIFIED.
-
-Deploy the package's `DEV_STATE` folder directly under the intended working root. Preserve runtime layout:
+The optional project-local adapter uses the common v0.3 projection and explicit interpreter/core binding. It reads only the session state belonging to the installed project. Install it under the target working root with the following layout.
 
 ```text
 <working-root>/DEV_STATE/dev-state-core/dev_state.py
@@ -100,40 +92,26 @@ Deploy the package's `DEV_STATE` folder directly under the intended working root
 <working-root>/DEV_STATE/codex-sessions/<session_id>/
 ```
 
-The Hook uses the nearest Git ancestor; without Git it uses the nearest ancestor containing the common-core marker. For a subdirectory of a Git repository, place DEV_STATE at that repository root. It never searches sibling projects. Determine the actual current session ID using host evidence; initialize with that exact ID as both task_id and context_key. The Hook never initializes absent state, so a different/new chat needs its own init.
+Run the adapter's `host_runtime.py` once with the verified Python/core paths. The generated binding stays local, outside publication. Configure the appropriate command shell in the hook template, and merge only the SessionStart handler while preserving existing handlers. On Windows PowerShell a quoted executable needs the `&` call operator. Test the exact command using the executing shell before the user trusts the hook. A Windows cmd.exe host needs the corresponding native command syntax. Use the platform-specific `commandWindows` when appropriate.
 
-Replace Python and adapter paths in `hooks.template.json`; merge the handler into the appropriate project Hook configuration while preserving all existing entries. Do not overwrite the entire existing config with the template or add the same handler at both user and project levels. Configure the platform-appropriate command; commandWindows is intended for Windows. Hook is SessionStart startup/resume/compact; clear is intentionally excluded. Runtime code stays unchanged.
+The handler resolves the installed project's state directory and actual event session ID. It performs a structure-only resume for startup/resume/clear/compact. It never initializes state, runs full evidence reconciliation, or writes progress. On compaction, the event may arrive at the first following turn. The agent should use `resume` or the returned preview and reconcile current evidence only when relying on it. On a blocked call, use the same chat's manual route. Do not substitute another chat's root.
 
-Ask the user to review/trust the new exact Hook definition through the host's Hook UI. Do not programmatically forge trusted_hash. Then observe actual model-visible injection after restart/resume and later after a real compaction. A manual replay is an offline test only. Confirm exact root, task identity, current generation, integrity and coexistence with prior Hooks. Other-platform Hook invocation remains unverified until tested.
+See [SETUP.md](DEV_STATE/codex-adapter-g7/SETUP.md). Review and trust the new definition through the host UI. Confirm both synthetic and actual target-client startup/resume/compaction. Existing user-wide integrations require the same identity/contract, explicit configuration, authority and migration checks; the release does not distribute personal user-wide settings.
 
 ## 5. Bionic setup
 
-Concrete, source-only examples: [examples/bionic/README.md](examples/bionic/README.md).
-They supplement this contract; they are not a universal installer and are not
-contained in the current Release ZIP.
+Use [examples/bionic/README.md](examples/bionic/README.md) and the included fragments. Deploy the common core and schemas at the approved local tool location, and configure the actual Python once. Keep state in the current chat scratchpad (`dev-state/<task-id>`), retaining the task ID, environment BIONIC and existing context key. The existing task-routing/checkpoint guard must resolve the live chat identity and validate the pointer; do not infer ownership from a directory name. The project-specific guard is not distributed.
 
-Deploy only shared code at `<task-root>/tools/dev-state-core/` (core, schemas, launcher; tests may be retained for maintenance). Never put a chat's operation specs or state into the shared workspace.
+Add a named structure-only `resume` step to the actual handoff/resume procedure. Preserve related Minimal Resume and host authorization rules. Obtain the preview, generation and state SHA-256 once. If the root is absent, leave it absent. If the adapter cannot obtain a state, use the validated manual route rather than another chat. Direct Python with argv is the ordinary code path; the PowerShell launcher remains optional. No new Skill selection or process-wide hook is necessary to use the core.
 
-State belongs to `<current-chat-scratchpad>/dev-state/<task-id>/`. Set task_id and context_key to that validated final component. Initialize a NEW state in the current chat's scratchpad. Do not copy another chat's state or reuse a different scratchpad.
+Update the operating policy to use `resume` or the last confirmed write response for CAS. Check `status --compact --scope current` when adopting recorded evidence, preserving necessary tests. Authorization applies to the approved work scope; do not require a separate approval list for commands already covered by that scope. Each verify receipt records the command, exit status and evidence.
 
-Where an existing checkpoint guard supports DEV_STATE, add the exact pointer to TASK ROUTING using its normal commit procedure. If the guard lacks that key or containment check, adapt and test the guard under the user's authorized scope; do not bypass rejection. It must reject another chat's scratchpad, scratchpad-external roots and a dev-state path lacking a task component. Resolve real paths/junctions before containment checks. This project-specific checkpoint guard is intentionally not distributed here.
+## 6. Upgrade / migration / rollback
 
-Use the host's supported Skill installation/update mechanism to add a small named step to the already-read resume Skill. Do not rely on a new Skill's automatic selection. Preserve Minimal Resume, stale-routing and authorization-firewall rules. Named step:
+1. Confirm current host configuration, code version, ownership and the approved migration targets. Coordinate writers and preserve the old executable, configuration, current/previous state, receipts, logs and recovery files in a verified backup. Do not include real chat state in public packages.
+2. Install the matching v0.3 common core and adapter. Confirm the contract and source hash. Read the existing owned state with resume, then check recovery status. Validate the recovery pair and resolve pending work before migration. Preserve existing orphan/staging data and diagnose its role without replaying old commands.
+3. For each approved old 1.0 state, explicitly invoke `migrate --expected-generation N --expected-state-sha256 HASH` with its unchanged identity/root. Before migration, write operations that require v2 are blocked. Verify that the old current is preserved as previous, old receipts remain intact, schema is 2.0, and the new generation/hash match the response.
+4. Run `resume`, `validate --full` and `recovery-status`. Check recovery pair, pending status and evidence reconciliation separately. Existing STALE evidence may require targeted revalidation; do not refresh fingerprints merely to clear an error. Keep absent chats uninitialized.
+5. Never reconnect the old v0.2 core to a 2.0 state. Before rollback, preserve the latest progress and evidence. Use a compatible core/reader. The `check_legacy_compatibility.py` guard checks the exact old v0.2 core and both state generations in the original root; use its `--help` and supply actual owner identity. Reconnecting or restoring an older version must account for the intervening changes.
 
-```text
-validated DEV_STATE pointer absent -> existing resume path
-pointer present -> derive exact task-id/context-key from final path component
-invoke <task-root>/tools/dev-state-core/dev-state.ps1 status
-  --root <validated-pointer> --task-id <final-component>
-  --environment BIONIC --context-key <final-component> --compact
-```
-
-For non-Windows use verified host Python and an argument vector directly. Missing core/interpreter -> BLOCKED; wrong owner/root -> report mismatch; no other-location fallback. Resume never writes state, creates receipts or revives GO. If automatic integration cannot yet be adapted, use the explicit manual route with a validated chat-owned root and label automation unverified.
-
-Test the named step in-session before observing a real handoff/compaction. Missing state is ABSENT, not a reason to create it during resume. Other PCs need independent Python/code-path verification. Files under shared workspace are not assumed synchronized between PCs.
-
-## 6. Normal operation / migration
-
-Update bounded semantic state at material work boundaries, not every turn. Record stage completion, next action, unresolved items and machine evidence when useful. Before switching development tasks, leave its state usable; do not rescan completed work without a finding.
-
-Moving existing state to a new root/chat is outside this package's automatic support: root fingerprint and owner identity deliberately detect copying. Initialize destination state and re-establish relevant evidence there. Transferred summaries are reference, not current authority.
+Migration above upgrades the format while preserving ownership and storage root. Moving state to a different root or chat requires a separate decision: copying files does not carry ownership. A summary can guide the destination chat; establish its state and relevant evidence independently.

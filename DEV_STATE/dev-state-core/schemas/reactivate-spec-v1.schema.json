@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dev-state/reactivate-spec-v1",
+  "type": "object",
+  "properties": {
+    "spec_version": {
+      "const": "1.0"
+    },
+    "history_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+    },
+    "source": {
+      "enum": [
+        "original",
+        "retained"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "spec_version",
+    "history_id"
+  ]
+}

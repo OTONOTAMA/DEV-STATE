@@ -2,14 +2,15 @@
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "^(startup|resume|compact)$",
+        "matcher": "^(startup|resume|clear|compact)$",
         "hooks": [
           {
             "type": "command",
-            "command": "\"<ABSOLUTE_PYTHON>\" -X utf8 \"<ABSOLUTE_ADAPTER_SCRIPT>\"",
-            "commandWindows": "\"<ABSOLUTE_PYTHON>\" -X utf8 \"<ABSOLUTE_ADAPTER_SCRIPT>\"",
-            "timeout": 7,
-            "statusMessage": "Loading compact DEV_STATE"
+            "command": "\"<ABSOLUTE_PYTHON>\" -B -X utf8 \"<ABSOLUTE_ADAPTER_SCRIPT>\"",
+            "commandWindows": "& \"<ABSOLUTE_PYTHON>\" -B -X utf8 \"<ABSOLUTE_ADAPTER_SCRIPT>\"",
+            "timeout": 10,
+            "statusMessage": "Loading compact DEV_STATE",
+            "additionalContextLimit": 4000
           }
         ]
       }

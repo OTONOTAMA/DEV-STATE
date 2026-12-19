@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.3.0
+
+- Ship common core v0.3 and state schema 2.0, with read-only compatibility and explicit CAS migration of v0.2 states.
+- Separate structural resume and ordinary writes from evidence reconciliation. Add current/all scopes, historical references, retirement/reactivation, authority review, and recovery-pair validation.
+- Use confirmed response CAS, preserve immutable receipts and distinguish committed verification failures from uncertain attempts.
+- Ship the matching optional project-local Codex adapter with pinned Python/core binding and direct resume on compaction.
+- Include Bionic integration examples in the release ZIP, prefer direct Python, and update the bilingual operational guidance and migration steps.
+
 ## v1.2.0
 
 - Ship common core v0.2 and the matching optional Codex adapter.

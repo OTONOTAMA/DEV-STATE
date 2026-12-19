@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dev-state/retire-spec-v1",
+  "type": "object",
+  "properties": {
+    "spec_version": {
+      "const": "1.0"
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "ARTIFACT",
+              "RECEIPT",
+              "AUTHORITY"
+            ]
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ref_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "retained_path": {
+            "type": "string",
+            "pattern": "^(?:[A-Za-z]:[\\\\/]|[\\\\/]{2}|/)"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "item_id",
+          "ref_id",
+          "reason"
+        ]
+      },
+      "minItems": 1
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "spec_version",
+    "references"
+  ]
+}

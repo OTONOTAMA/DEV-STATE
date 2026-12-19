@@ -1,23 +1,9 @@
 # DEV_STATE update rules — editable policy fragment
 
-For work with a validated DEV_STATE pointer, save bounded, confirmed work state
-when an independent work unit becomes settled, before starting the next one.
-
-Triggers: a test/investigation/design/implementation/verification result
-(PASS/FAIL/BLOCKED), phase change, material evidence/unresolved changes, or an
-intentional stop/task switch. Record independently completed tests as they
-finish; a single indivisible batch run may be recorded once immediately after
-completion. Do not defer multiple separate completed units to a final report.
-
-Save confirmed progress, results, evidence pointers, unresolved items and a short
-next_action. Use the normal CLI with current generation/CAS; check its result.
-No changes -> no write; do not save every conversation turn. AI_DECLARED progress
-and machine evidence stay separate. Unknown is not PASS; a command PASS is not
-proof that the whole task is complete. Never store GO/authorization or reuse
-another task's state. Do not edit canonical JSON/receipts directly.
-
-Resume/checkpoint refresh checks are backstops, not permission to delay normal
-updates. A forced stop or conversation rewind may leave newer disk state than
-the visible conversation. Compare current task/identity and machine status;
-report targeted discrepancies and preserve evidence rather than overwriting
-them from an older summary. Rewinding chat does not rewind filesystem state.
+- Split work into recoverable units. Save confirmed results before the next unit, at phase changes and on intentional stops. Save a restart position before a long indivisible operation when useful.
+- Record progress, results, evidence references, unresolved items and the next action. Keep AI_DECLARED progress distinct from machine evidence.
+- After handoff/compaction, read the current chat's own state with `resume`; use generation/hash-pinned `detail` when needed. Verify recorded evidence with `status --compact --scope current` when relying on it. If state is absent, follow the current task's authorization for initialization.
+- Use generation and state SHA-256 from resume or the previous confirmed write for normal updates. Do not run status only to get CAS. Reread and reconsider on conflict. Resolve uncertain commits before retrying.
+- Write only after material changes. An authorized task covers its normal verification and retests. The receipt retains command evidence. Additional work outside the approved scope requires current authorization. Stored progress and receipts do not confer authorization.
+- Retire superseded references with a reason, retain their historical fingerprints and receipts, and reactivate when appropriate. Use `status --full --scope all` for a full evidence report and `validate --full` for comprehensive state/recovery validation.
+- Rewinding a conversation does not rewind files. Compare the current task and relevant evidence, preserve discrepancies and use the current user instruction. Never edit canonical state/receipts directly.

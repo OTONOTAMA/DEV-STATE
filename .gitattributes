@@ -1,1 +1,3 @@
 * text eol=lf
+# Preserve the audited shared core, schemas and tests byte-for-byte.
+DEV_STATE/dev-state-core/** -text

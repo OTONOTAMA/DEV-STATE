@@ -115,8 +115,9 @@ class V02Acceptance(unittest.TestCase):
         state = json.loads((self.root / "current.json").read_text(encoding="utf-8"))
         item = next(item for item in state["items"] if item["item_id"] == "item-000")
         self.assertGreater(len(item["artifact_refs"]), 32)
-        self.assertGreater(len(item["receipt_refs"]), 32)
-        self.assertGreater(len(state["diagnostics"]), 32)
+        self.assertLessEqual(len(item["receipt_refs"]), 2)
+        self.assertGreaterEqual(len(state["evidence_history"]), 30)
+        self.assertGreater(len(state["finding_events"]), 0)
         self.assertGreater(len((self.root / "current.json").read_bytes()), 65536)
 
         _, compact = self.call("status", "--compact", expect=1)
@@ -126,15 +127,15 @@ class V02Acceptance(unittest.TestCase):
         detail_offset = 0
         while True:
             _, detail = self.call("detail", "--generation", str(state["generation"]), "--state-sha256", detail_hash,
-                                  "--section", "diagnostics", "--offset", str(detail_offset), "--page-chars", "4096", expect=0)
+                                  "--section", "finding-events", "--offset", str(detail_offset), "--page-chars", "4096", expect=0)
             self.assertGreater(detail["data"]["total_chars"], 4096)
             detail_pages.append(detail["data"]["content"])
             detail_offset = detail["data"]["next_offset"]
             if detail_offset is None:
                 break
         all_diagnostics = json.loads("".join(detail_pages))
-        self.assertEqual(all_diagnostics, state["diagnostics"])
-        self.assertGreater(len(all_diagnostics), 32)
+        self.assertEqual(all_diagnostics, state["finding_events"])
+        self.assertGreater(len(all_diagnostics), 0)
         validate_code, validate = self.call("validate", "--full", expect=1)
         self.assertEqual(validate["status"], "STALE")
         self.assertEqual(validate_code, 1)
@@ -152,8 +153,9 @@ class V02Acceptance(unittest.TestCase):
         restored_item = next(item for item in restored["items"] if item["item_id"] == "item-000")
         self.assertEqual(restored["next_action"], long_text)
         self.assertGreater(len(restored_item["artifact_refs"]), 32)
-        self.assertGreater(len(restored_item["receipt_refs"]), 32)
-        self.assertGreater(len(restored["diagnostics"]), 32)
+        self.assertLessEqual(len(restored_item["receipt_refs"]), 2)
+        self.assertGreaterEqual(len(restored["evidence_history"]), 30)
+        self.assertGreater(len(restored["finding_events"]), 0)
         self.assertEqual(recovered["generation"], recovered_generation + 1)
 
     def test_c03_detail_pages_reassemble_unicode_and_boundaries(self):
@@ -256,7 +258,8 @@ raise SystemExit(m.main(["update","--root",str(root),"--task-id","acceptance","-
                     self.assertTrue((self.root / ".pending-commit.json").exists())
                     _, recovery = self.call("recovery-status", expect=1)
                     self.assertTrue(recovery["data"]["pending_commit"])
-                    self.call("update", "--expected-generation", "2", "--spec", str(self.write_json(f"{case}-resume.json", update)), expect=0)
+                    retry = {**update, "set": {"next_action": "fault-boundary-recovered"}}
+                    self.call("update", "--expected-generation", "2", "--spec", str(self.write_json(f"{case}-resume.json", retry)), expect=0)
                     self.assertFalse((self.root / ".pending-commit.json").exists())
                     self.assertEqual(json.loads((self.root / "current.json").read_text(encoding="utf-8"))["generation"], 3)
                 else:

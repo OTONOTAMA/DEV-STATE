@@ -1,53 +1,33 @@
-# Codex用連携部品 — 別PCへの導入
+# Codex adapter setup / Codex連携部品の導入
 
-## 役割
+The project-local adapter reads the current chat's DEV-STATE at startup, resume, clear and after compaction. The v0.3 `resume` preview is structural; it does not reconcile all evidence. See [INTEGRATION.md](../../INTEGRATION.md).
 
-startup/resume/compactで、このセッションの保存状態を復旧する。
-compactでは同じチャットの status --compact を案内する。起動・再開のプレビューは外部証拠未照合。
-Hookは読取専用。全作業の自動保存、情報喪失の復元、最新進捗の保証ではない。
-sourceをhook_sourceへ保持し、指示込みadditionalContextを通常の投影予算は3,500 UTF-8 bytesにする。
+## Setup
 
-## 導入
+1. Verify the ZIP and manifest. Use Python 3.11 or newer; Windows/Python 3.14 is the primary validation environment.
+2. Place `DEV_STATE/dev-state-core/` and `DEV_STATE/codex-adapter-g7/` directly below the intended working root, preserving layout. Chat state is under `DEV_STATE/codex-sessions/<session_id>/`. Preserve existing state and other handlers.
+3. Configure the verified interpreter and adjacent core once from the working root:
 
-標準はPROJECT内の共通機能とCHAT / SESSION別の状態。機能の設置先と進捗の共有範囲は別です。
-同じプロジェクトでも別チャットの進捗やAuxiliary Memoryの共有タスクを採用しません。
-GLOBAL導入は提供せず、非標準の変更には対応可否・影響・所有・重複・検証と意図/承認の確認が必要。
-複数人/複数PCでローカル状態が自動共有されるわけではありません。単一ローカル環境で書き込みます。
-導入前にINTEGRATION.mdの事前確認を読み、Git追跡/公開への実状態・receipts・個人情報・固有設定の
-混入を防ぎ、既存コード/Hook/記憶/進捗/信頼を勝手に上書き・移行・混合しません。
-対象と許可が明確な標準構成では、AIが不要な再質問なく導入・検証します。
+```text
+python -B -X utf8 DEV_STATE/codex-adapter-g7/host_runtime.py --python <ABSOLUTE_PYTHON> --core <ABSOLUTE_CORE>
+```
 
-Standard = PROJECT-local common code/Hook, CHAT / SESSION-owned progress.
-Follow INTEGRATION.md preflight: no other-chat state adoption, no implicit GLOBAL
-setup or cross-PC/user sharing, no private data in Git, no unapproved overwrite,
-migration, mixing or trust changes. For clear standard setup, proceed autonomously.
+Check contract 0.3, write schema 2.0, required features and SHA-256. This writes `dev-state-binding.json`, a target-local file excluded from the release. Reconfigure after moving or changing the core/interpreter.
 
-1. manifestのhashとbytesを確認する。Python標準ライブラリ以外の追加依存なし。
-2. このPCのホストPythonを確認する。Windows/Python 3.14が元環境の検証対象。
-3. 共通コアと本部品を `<working-root>/DEV_STATE/` に同梱構造どおり配置する。
-   Git環境では最寄りrepository root、非Gitでは共通コアmarkerがあるrootを使う。
-4. 確認済みPythonで `python -B -X utf8 tools/release.py --verify` を展開先のルートから実行する。
-   専用fixtureだけを作成し、終了後削除する。既存状態・Hookを変更しない。
-5. hooks.template.jsonのPython/adapterプレースホルダーを導入先の絶対パスで置換する。
-6. 対象プロジェクトのHook設定へSessionStart handlerをマージする。
-   既存Hookを上書きせず、user/project/pluginの二重登録を避ける。
-7. 新Hook定義を導入先の正規UI/CLIでユーザーが信頼登録する。trusted_hashをコピー・偽造しない。
-8. 実セッションIDを機械証拠で確認し、task_id/context_keyを同じIDで初期化する。
-   状態は `<working-root>/DEV_STATE/codex-sessions/<session_id>/`。
-   状態未作成時はHookが何もしない。過去PCの状態やGOをコピーしない。
+4. Replace the template placeholders with actual absolute paths and merge the SessionStart handler into the appropriate project configuration. Do not overwrite unrelated handlers or duplicate the same hook at multiple configuration levels. Test the exact launch syntax for the host shell. In Windows PowerShell use `& "<ABSOLUTE_PYTHON>" -B -X utf8 "<ABSOLUTE_ADAPTER_SCRIPT>"`; for cmd.exe use its native executable quoting. The template's `commandWindows` illustrates PowerShell syntax.
+5. Have the user review/trust the actual definition in the host's normal UI. Do not copy trust records.
+6. Confirm correct session ID and state. The adapter returns ABSENT for an uninitialized chat without creating state. Initialize only if needed, with the exact session ID as task ID and context key.
 
-## 確認
+## Runtime checks and upgrade
 
-起動/再開: 正しいroot、identity、generation、未照合の概要が注入され、更新指示がないこと。
-実compact: hook_source=compactとDEV_STATE_REFRESH指示が1回届くこと。
-AI運用: 同じタスクの未記録差分だけ正規コアで保存し、変更なし・不明・対象外なら保存しないこと。
-AI更新の試験は許可された専用状態を使い、既存開発状態を試験のために改変しない。
-異常状態では更新指示なし。診断に従い、別rootを探さない。
-手動イベント再生や隔離テストPASSを、実compactの確認済みと混同しない。
+- Check startup, resume, clear and compact previews, including exact session ID, state generation/SHA-256 and UNVERIFIED external evidence. Check the manual route after timeout/failure. The hook never updates the state.
+- After compaction (including the first following turn), resume the same chat; check `status --compact --scope current` when relying on validated evidence. Use explicit current CAS for updates.
+- For existing v0.2 state, preserve and explicitly migrate approved roots according to the integration guide. Run `resume`, `validate --full`, `recovery-status` after migration. Never attach a 2.0 state to an older 1.0-only core.
 
-## 更新・復元
+## 日本語
 
-旧版を保全し、共通コアv0.2と対応アダプターを一緒に更新する。
-設定や信頼レビューが必要な場合は正規手順で行う。ZIP展開だけでは登録しない。
-旧コアに戻す前に全書き込み元を止め、同梱の check_legacy_compatibility.py --help で手順を確認し、対象状態の互換性を検査する。
-個別PCのPythonパスや信頼情報は本配布物には含めない。
+プロジェクトの作業ルートに共通コードとアダプターを配置し、実際に使うPythonと共通コアを `host_runtime.py` で一度登録します。登録済みのPythonとコアの指紋は移設・更新時に再確認してください。生成される設定は導入先固有です。
+
+テンプレートの実行ファイルを実際の絶対パスに置き換え、実行シェルに適したコマンドを検証します。Windows PowerShellで引用符付きの実行ファイルを指定する場合は呼出し演算子 `&` を付けます。既存のフックと共存するように設定を統合し、利用者が正規の信頼確認を行います。
+
+フックは起動・再開・クリア・コンテキスト圧縮後に同じチャットの `resume` の概要を取得します。未初期化の状態はそのままにし、進捗の書込は行いません。圧縮後には実際の通知を確かめてから運用してください。既存状態は所有情報・復旧情報を確認し、承認された範囲で明示的に移行します。手動イベント試験と実際のクライアント通知は分けて確かめます。

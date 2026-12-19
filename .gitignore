@@ -9,3 +9,5 @@ DEV_STATE/codex-adapter-g7/devstate-refresh-*/
 # Target-local Hook/config; never ship trust or private machine settings.
 /.codex/hooks.json
 /.codex/config.toml
+
+DEV_STATE/codex-adapter-g7/dev-state-binding.json
